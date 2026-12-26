@@ -1,43 +1,249 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#010207">
-  <title>Drone show</title>
-  <link rel="stylesheet" href="style.css">
-</head>
-<body>
-  <canvas id="show" aria-label="Animated drone light show"></canvas>
-  <section id="welcome" class="welcome">
-    <div class="welcome-card">
-      <div class="eyebrow">A LITTLE MAGIC IN THE NIGHT</div>
-      <h1>Drone Show Portrait</h1>
-      <p>Turn a photo into a drone light show. Your photo stays on this computer.</p>
-      <input id="welcomeName" type="text" maxlength="24" placeholder="Your name (optional)" aria-label="Your name">
-      <button id="choosePhoto">Choose a photo</button>
-      <span>or drop one anywhere on this page</span>
-    </div>
-  </section>
-  <input id="fileInput" type="file" accept="image/*" hidden>
-  <nav class="controls" id="controls" aria-label="Show controls">
-    <button data-action="photo" title="Choose photo (U)" aria-label="Choose photo">
-      <svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
-    </button>
-    <button data-action="name" title="Change name (N)" aria-label="Change name">
-      <svg viewBox="0 0 24 24"><path d="M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z"/></svg>
-    </button>
-    <button data-action="replay" title="Replay (R)" aria-label="Replay">
-      <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
-    </button>
-    <button data-action="save" title="Save portrait (S)" aria-label="Save portrait">
-      <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-    </button>
-    <button data-action="sound" title="Sound off (M)" aria-label="Toggle sound">
-      <svg class="sound-icon" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77zM3 9v6h4l5 5V4L7 9H3z"/></svg>
-    </button>
-  </nav>
-  <script src="photo.js"></script>
-  <script src="drone-show.js"></script>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Drone show</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#010207;color:#fff;font:16px system-ui,sans-serif}
+canvas{display:block;width:100vw;height:100%}
+#welcome{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}
+#welcome[hidden]{display:none}h1,p{margin:0}
+#wname{background:#ffffff14;border:1px solid #fff3;border-radius:99px;color:#fff;padding:10px 18px;text-align:center}
+#choose{background:#fff;color:#000;border:0;border-radius:99px;padding:12px 26px;font:600 16px system-ui;cursor:pointer}
+#bar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:10px;padding:8px;border-radius:99px;background:rgba(10,10,18,.45);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);transition:opacity .5s}
+#bar.off{opacity:0;pointer-events:none}
+#bar button{width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.08);display:grid;place-items:center;cursor:pointer;padding:0}
+#bar button:hover{background:rgba(255,255,255,.2)}svg{width:21px;height:21px;fill:#fff}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="welcome" hidden><h1>Drone Show Portrait</h1><p>Turns your photo into a drone light show. The photo stays on your computer.</p>
+<input id="wname" placeholder="Your name (optional)" maxlength="24"><button id="choose">Choose a photo</button><small>or drop one anywhere on this page</small></div>
+<div id="bar"></div><input type="file" id="file" accept="image/*" hidden>
+<script>'use strict';
+const $=id=>document.getElementById(id), cv=$('c'), main=cv.getContext('2d');
+const R_=(a,b)=>a+Math.random()*(b-a), clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const S=x=>{x=clamp(x);return x*x*x*(x*(6*x-15)+10)}, smooth=x=>{x=clamp(x);return x*x*(3-2*x)};
+const pct=(a,p)=>{if(!a.length)return 0;const s=Float32Array.from(a).sort();return s[Math.floor((s.length-1)*p)]};
+const qs=new URLSearchParams(location.search);
+let store={};try{store=localStorage}catch(e){}
+let name=(qs.get('name')??store.droneName??'').toUpperCase().slice(0,24);
+let ctx=main,W,H,dpr,horizon,sky,city,img=null,pic=null,D=[],lids=[],lid=[0,0,0],box=null,faceE=null,T0=performance.now();
+
+/* ---------- reading the photo ---------- */
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+// connected groups of set pixels
+function blobs(m,w){const seen=new Uint8Array(m.length),out=[];for(let i=0;i<m.length;i++){if(!m[i]||seen[i])continue;const q=[i];seen[i]=1;for(let k=0;k<q.length;k++){const p=q[k],x=p%w;for(const n of[p-w,p+w,x?p-1:-1,x<w-1?p+1:-1])if(n>=0&&n<m.length&&m[n]&&!seen[n]){seen[n]=1;q.push(n)}}out.push(q)}return out}
+const inOval=(f,x,y,k=1)=>((x-f.cx)/(f.rx*k))**2+((y-f.cy)/(f.ry*k))**2<=1;
+
+// cut the person out from the background
+function segment(d,w,h,guard){
+  const rgb=i=>[d[i*4],d[i*4+1],d[i*4+2]], sm=[];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(y<3||(y<h*.62&&(x<3||x>=w-3)))sm.push(rgb(y*w+x));
+  let cen=[0,1,2,3].map(k=>sm[Math.floor((k+.5)/4*sm.length)]),n;
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const near=p=>cen.reduce((b,c,i)=>dist(p,c)<dist(p,cen[b])?i:b,0);
+  for(let it=0;it<10;it++){const s=cen.map(()=>[0,0,0]);n=cen.map(()=>0);for(const p of sm){const k=near(p);n[k]++;p.forEach((v,j)=>s[k][j]+=v)}cen=cen.map((c,k)=>n[k]?s[k].map(v=>v/n[k]):c)}
+  cen=cen.filter((c,k)=>n[k]>=sm.length*.1);
+  const bd=p=>Math.min(...cen.map(c=>dist(p,c)));
+  const tol=clamp(pct(sm.map(bd),.85)*1.6+16,24,72), bg=new Uint8Array(w*h), q=[];
+  const visit=(x,y)=>{if(x<0||y<0||x>=w||y>=h)return;const i=y*w+x;if(bg[i])return;if(d[i*4+3]>=128&&(inOval(guard,x,y)||bd(rgb(i))>=tol))return;bg[i]=1;q.push(i)};
+  for(let x=0;x<w;x++){visit(x,0);visit(x,h-1)}for(let y=0;y<h;y++){visit(0,y);visit(w-1,y)}
+  for(let k=0;k<q.length;k++){const x=q[k]%w,y=q[k]/w|0;visit(x-1,y);visit(x+1,y);visit(x,y-1);visit(x,y+1)}
+  const big=blobs(bg.map(v=>1-v),w).sort((a,b)=>b.length-a.length)[0]||[], m=new Uint8Array(w*h);
+  for(const i of big)m[i]=1;
+  return {m,ok:big.length>w*h*.05&&big.length<w*h*.92};
+}
+function findFace(d,m,w,h){
+  const L=new Float32Array(w*h),sk=new Uint8Array(w*h),bright=[],all=[];let chroma=0,n=0,top=h,bot=0;
+  for(let i=0;i<w*h;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2],Y=.299*r+.587*g+.114*b,Cb=128-.1687*r-.3313*g+.5*b,Cr=128+.5*r-.4187*g-.0813*b;L[i]=Y;
+    if(!m[i])continue;const y=i/w|0;top=Math.min(top,y);bot=Math.max(bot,y);chroma+=Math.max(r,g,b)-Math.min(r,g,b);n++;
+    if(Y>30&&Cr>136&&Cr<178&&Cb>80&&Cb<132&&r>b){sk[i]=1;bright.push(Y)}}
+  if(chroma/n<16){for(let i=0;i<w*h;i++)if(m[i]&&(i/w|0)<top+(bot-top)*.7)all.push(L[i]);const t=pct(all,.62);for(let i=0;i<w*h;i++)sk[i]=m[i]&&(i/w|0)<top+(bot-top)*.7&&L[i]>t}
+  else{const t=.55*pct(bright,.9);for(let i=0;i<w*h;i++)if(sk[i]&&L[i]<=t)sk[i]=0}
+  let best=null,score=0;
+  for(const b of blobs(sk,w)){if(b.length<Math.max(30,w*h*.0004))continue;let x0=w,x1=0,y0=h,y1=0,sx=0;
+    for(const i of b){const x=i%w,y=i/w|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);sx+=x}
+    const bw=x1-x0+1,bh=y1-y0+1,a=bh/bw,f=b.length/bw/bh;
+    const s=Math.sqrt(b.length)*(a>=.7&&a<=3?1:.35)*(f>.4?1:f>.25?.6:.3)*(!x0||!y0||x1==w-1||y1==h-1?.12:1)*(b.length>w*h*.25?.1:1)*(1-Math.abs(sx/b.length/w-.5))*clamp(1-(y0-top)/(bot-top+1),.1);
+    if(s>score){score=s;best={b,y0,bh}}}
+  if(!best)return{cx:w/2,cy:h*.4,rx:w*.16,ry:w*.21};
+  const rows={};let sx=0,c=0;for(const i of best.b){const y=i/w|0;if(y<=best.y0+best.bh*.45){rows[y]=(rows[y]||0)+1;sx+=i%w;c++}}
+  const fw=pct(Object.values(rows),.7),fh=fw*1.32;
+  return{cx:sx/c,cy:best.y0-.08*fw+fh/2,rx:fw*.53,ry:fh*.53};
+}
+function analyse(src,crop){
+  const [sx,sy,sw,sh]=crop||[0,0,src.width,src.height], w=360,h=Math.max(1,Math.round(360*sh/sw));
+  const g=canvas(w,h).getContext('2d',{willReadFrequently:true});g.drawImage(src,sx,sy,sw,sh,0,0,w,h);
+  const d=g.getImageData(0,0,w,h).data;
+  // a photo that is already cut out (transparent background) is used as it is
+  let clear=0;for(let i=0;i<w*h;i++)clear+=d[i*4+3]<128;
+  let seg,f;
+  if(clear>w*h*.05){seg={m:Uint8Array.from({length:w*h},(_,i)=>d[i*4+3]>=128),ok:true};f=findFace(d,seg.m,w,h)}
+  else{seg=segment(d,w,h,{cx:w*.5,cy:h*.42,rx:w*.13,ry:h*.18});f=findFace(d,seg.m,w,h);seg=segment(d,w,h,{...f,rx:f.rx*1.2,ry:f.ry*1.2});f=findFace(d,seg.m,w,h)}
+  let m=seg.m;
+  if(!seg.ok){m=new Uint8Array(w*h);for(let i=0;i<w*h;i++){const x=i%w,y=i/w|0;m[i]=inOval(f,x,y,1.35)||inOval({cx:f.cx,cy:f.cy+f.ry*2.6,rx:f.rx*2.4,ry:f.ry*1.7},x,y)}}
+  if(!crop&&f.ry*2/1.06<h*.24&&f.rx*2/1.06<w*.26){const k=sw/w,fw=f.rx*2/1.06*k,fh=f.ry*2/1.06*k,cw=Math.min(fw*3.6,sw),ch=Math.min(fh*3.3,sh);
+    return analyse(src,[clamp(f.cx*k-cw/2,0,sw-cw),clamp(f.cy*k-fh/2-fh*.75,0,sh-ch),cw,ch])}
+  // exposure: stretch, then bring the face to a bright level
+  const L=new Float32Array(w*h),inS=[],inF=[];for(let i=0;i<w*h;i++){L[i]=(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2])/255;if(m[i]){inS.push(L[i]);if(inOval(f,i%w,i/w|0))inF.push(L[i])}}
+  const lo=pct(inS,.02),hi=Math.max(lo+.05,pct(inS,.985)),st=v=>clamp((v-lo)/(hi-lo)),gam=Math.log(.66)/Math.log(clamp(st(pct(inF,.6)),.05,.95));
+  for(let i=0;i<w*h;i++){const n=st(L[i])**gam,k=n/Math.max(L[i],.004);for(let j=0;j<3;j++)d[i*4+j]=Math.min(255,d[i*4+j]*k);L[i]=n}
+  const av=[0,0,0];let c=0,fl=0;for(let i=0;i<w*h;i++)if(m[i]&&inOval(f,i%w,i/w|0,.5)){for(let j=0;j<3;j++)av[j]+=d[i*4+j];fl+=L[i];c++}
+  av.forEach((v,j)=>av[j]=v/(c||1));const faceL=Math.max(.3,fl/(c||1));
+  const skin=new Uint8Array(w*h),bust=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){skin[i]=Math.hypot(d[i*4]-av[0],d[i*4+1]-av[1],d[i*4+2]-av[2])<62&&L[i]>.6*faceL;
+    bust[i]=m[i]&&(i/w|0)<h*.985-h*.06*((i%w-f.cx)/(w/2))**2}
+  return{w,h,d,m,L,f,skin,bust,faceL};
+}
+
+/* ---------- turning the photo into drones ---------- */
+const GL={O_:'10 30 41 45 36 16 05 01 10',P_:'06 00 30 41 42 33 03'};
+const G={A:'06 20 46|.7,4 3.3,4',B:'06 00 30 41 42 33 03|33 44 45 36 06',C:'41 30 10 01 05 16 36 45',D:'00 06 2.5,6 4,4.5 4,1.5 2.5,0 00',E:'40 00 06 46|03 33',F:'40 00 06|03 33',G:'41 30 10 01 05 16 36 45 4,3.5 2.5,3.5',H:'00 06|40 46|03 43',I:'10 30|20 26|16 36',J:'40 45 36 16 05',K:'00 06|40 0,3.5|1.3,2.6 46',L:'00 06 46',M:'06 00 23 40 46',N:'06 00 46 40',O:GL.O_,P:GL.P_,Q:GL.O_+'|2.5,4.5 46',R:GL.P_+'|23 46',S:'41 30 10 01 02 13 33 44 45 36 16 05',T:'00 40|20 26',U:'00 05 16 36 45 40',V:'00 26 40',W:'00 16 23 36 40',X:'00 46|40 06',Y:'00 23 40|23 26',Z:'00 40 06 46',0:GL.O_,1:'11 20 26|16 36',2:'01 10 30 41 42 06 46',3:'01 10 30 41 42 33 1.5,3|33 44 45 36 16 05',4:'36 30 04 44',5:'40 00 03 33 44 45 36 06',6:'4,.5 30 10 01 05 16 36 45 44 33 03',7:'00 40 1.5,6',8:'13 02 01 10 30 41 42 33 13 04 05 16 36 45 44 33',9:'43 13 02 01 10 30 41 45 36 16','-':'13 33','!':'20 2,4.2|26 26','.':'26 26','♥':'26 03 01 10 21 30 41 43 26'};
+function build(){
+  D=[];lids=[];box=faceE=null;if(!pic)return;const{w:AW,h:AH,d,m,L,f,skin,bust,faceL}=pic;
+  const textH=name?Math.min(H*.06,W*.1):0,gap=name?H*.02:0,room=horizon-H*(W>H?.14:.11),sc=Math.min(W*.9/AW,(room-textH-gap)/AH);
+  const pw=AW*sc,ph=AH*sc,spare=room-ph-gap-textH,oy=Math.max(H*.025,W>H?spare-H*.04:spare*.45),ox=(W-pw)/2;
+  let area=0;for(let i=0;i<AW*AH;i++)if(bust[i]&&(skin[i]||inOval(f,i%AW,i/AW|0)))area++;
+  const sp=Math.max(5,Math.sqrt(area*sc*sc/(2400*.62*clamp(pw/900,.6,1)))),rad=Math.max(1,Math.round(sp/sc*.4));
+  const hash=new Map(),free=(x,y,min)=>{const a=x/sp|0,b=y/sp|0;for(let i=a-1;i<=a+1;i++)for(let j=b-1;j<=b+1;j++)for(const p of hash.get(i+','+j)||[])if(Math.hypot(p.tx-x,p.ty-y)<min)return false;return true};
+  const add=o=>{const k=(o.tx/sp|0)+','+(o.ty/sp|0);(hash.get(k)||hash.set(k,[]).get(k)).push(o);o.d=R_(0,.22);D.push(o)};
+  const patch=(px,py)=>{let r=0,g=0,b=0,l=0,n=0,dk=0,sk=0;for(let y=Math.max(0,py-rad|0);y<=Math.min(AH-1,py+rad);y++)for(let x=Math.max(0,px-rad|0);x<=Math.min(AW-1,px+rad);x++){const i=y*AW+x;r+=d[i*4];g+=d[i*4+1];b+=d[i*4+2];l+=L[i];dk+=L[i]<faceL*.38;sk+=skin[i];n++}return{r:r/n,g:g/n,b:b/n,l:l/n,dk:dk/n,sk:sk/n}};
+  const drone=(px,py,p,isSkin,face)=>{let c=[p.r*1.35+30,p.g*1.35+20,p.b*1.35+25];const mean=(c[0]+c[1]+c[2])/3;c=c.map(v=>Math.max(0,mean+(v-mean)*1.45));const mx=Math.max(...c)||1;
+    c=c.map(v=>v*255/mx);c=c.map(v=>isSkin?v*Math.min(1,.5+.7*p.l**.9):v*.62+76.5);
+    let hw=0;if(!face&&p.l<.55){const out=smooth((Math.hypot((px-f.cx)/f.rx,(py-f.cy)/f.ry)-1)/.8);hw=clamp((py-(f.cy-f.ry))/(AH-(f.cy-f.ry)))*out}
+    add({tx:ox+px*sc,ty:oy+py*sc,c,hw,side:px<f.cx?-1:1,fade:.12+.88*smooth((AH*.985-py)/(AH*.2))})};
+  // eyes: upper face, where a patch holds both dark and eye-white pixels
+  const isEye=(x,y)=>{const fr=f.ry/1.06,v=(y-(f.cy-fr))/(2*fr);if(v<.12||v>.5||!inOval(f,x,y,.85))return false;let dk=0,wh=0;const k=rad*3;
+    for(let b=Math.max(0,y-k);b<=Math.min(AH-1,y+k);b++)for(let a=Math.max(0,x-k);a<=Math.min(AW-1,x+k);a++){const i=b*AW+a,mx=Math.max(d[i*4],d[i*4+1],d[i*4+2]),mn=Math.min(d[i*4],d[i*4+1],d[i*4+2]);dk+=L[i]<faceL*.5;wh+=L[i]>faceL*.85&&(mx-mn)/(mx||1)<.35}
+    return dk>1&&wh>0};
+  // 1) outline
+  for(let y=1;y<AH-1;y++)for(let x=1;x<AW-1;x++){const i=y*AW+x;if(!bust[i]||(m[i-1]&&m[i+1]&&m[i-AW]&&m[i+AW])||!free(ox+x*sc,oy+y*sc,.92*sp))continue;
+    let ux=0,uy=0;for(let a=-3;a<=3;a++)for(let b=-3;b<=3;b++)if(m[(y+b)*AW+x+a]){ux+=a;uy+=b}
+    const l=Math.hypot(ux,uy)||1,p=patch(clamp(x+ux/l*2.2*rad,0,AW-1)|0,clamp(y+uy/l*2.2*rad,0,AH-1)|0);drone(x,y,p,p.sk>.5,inOval(f,x,y))}
+  // 2) skin fill on a hex grid; dark spots stay empty (eyes, brows, smile)
+  const I=new Float64Array((AW+1)*(AH+1)),W1=AW+1;for(let y=0;y<AH;y++)for(let x=0,row=0;x<AW;x++){row+=L[y*AW+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+row}
+  const local=(x,y)=>{const a=Math.max(0,x-8),b=Math.max(0,y-8),c=Math.min(AW,x+9),e=Math.min(AH,y+9);return(I[e*W1+c]-I[b*W1+c]-I[e*W1+a]+I[b*W1+a])/((c-a)*(e-b))};
+  for(let Y=oy,row=0;Y<oy+ph;Y+=sp*.866,row++)for(let X=ox+(row%2)*sp/2;X<ox+pw;X+=sp){const x=(X-ox)/sc|0,y=(Y-oy)/sc|0,i=y*AW+x;if(!bust[i])continue;const face=inOval(f,x,y),p=patch(x,y);
+    if(!(face||p.sk>.5)||!free(X,Y,.62*sp))continue;
+    if(face){const mx=Math.max(p.r,p.g,p.b),c=mx-Math.min(p.r,p.g,p.b),hue=!c?99:mx==p.r?(60*(p.g-p.b)/c+360)%360:mx==p.g?120:240,lip=(hue<15||hue>335)&&c/mx>.3;
+      if(p.dk>.3||L[i]<faceL*.6||(!lip&&p.l<.8*local(x,y))){if(isEye(x,y))lids.push({tx:X,ty:Y});continue}}
+    drone(x,y,p,true,face);if(face&&isEye(x,y))D[D.length-1].eye=true}
+  // average skin colour, used for the eyelids
+  const sk=D.filter(o=>!o.hw&&o.fade>.9);lid=[0,1,2].map(j=>sk.reduce((a,o)=>a+o.c[j],0)/(sk.length||1));
+  // 3) hair and clothes drawn as lines along strong edges
+  const B=new Float32Array(AW*AH),E=[];for(let y=1;y<AH-1;y++)for(let x=1;x<AW-1;x++){let s=0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)s+=L[(y+b)*AW+x+a];B[y*AW+x]=s/9}
+  for(let y=2;y<AH-2;y++)for(let x=2;x<AW-2;x++){const i=y*AW+x;if(bust[i]&&!skin[i]&&!inOval(f,x,y))E.push([Math.hypot(B[i+1]-B[i-1],B[i+AW]-B[i-AW]),x,y])}
+  const cut=pct(E.map(e=>e[0]),.62);for(const[g,x,y]of E.sort((a,b)=>b[0]-a[0])){if(g<cut)break;if(free(ox+x*sc,oy+y*sc,.98*sp))drone(x,y,patch(x,y),false,false)}
+  // name, in single-stroke letters
+  if(name){const chars=[...name],units=chars.length*5.6-1.6,u=Math.min(textH/6,W*.82/units),step=.78*u,pts=[];
+    chars.forEach((ch,k)=>{const x0=W/2-units*u/2+k*5.6*u,y0=oy+ph+gap;for(const line of(G[ch]||'').split('|').filter(Boolean)){
+      const P=line.split(' ').map(s=>{const a=s.includes(',')?s.split(','):[...s];return[x0+a[0]*u,y0+a[1]*u]});
+      for(let i=1;i<P.length;i++){const[a,b]=[P[i-1],P[i]],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/step));
+        for(let j=0;j<=n;j++){const x=a[0]+(b[0]-a[0])*j/n,y=a[1]+(b[1]-a[1])*j/n;if(!pts.some(p=>Math.hypot(p[0]-x,p[1]-y)<.7*step))pts.push([x,y])}}}});
+    for(const[x,y]of pts)D.push({tx:x,ty:y,c:[255,196,140],hw:0,fade:1,d:R_(0,.22)})}
+  // globe points matched to picture position, then launch spots
+  const N=D.length,sph=[];for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;sph.push([r*Math.cos(a),-y,r*Math.sin(a)])}
+  const byY=[...D].sort((a,b)=>a.ty-b.ty),band=Math.ceil(N/Math.max(1,Math.round(Math.sqrt(N)/1.4)));
+  for(let s=0;s<N;s+=band){const a=byY.slice(s,s+band).sort((p,q)=>p.tx-q.tx),b=sph.slice(s,s+band).sort((p,q)=>p[0]-q[0]);a.forEach((o,i)=>o.g=b[i])}
+  const cols=Math.ceil(N/10);[...D].sort((a,b)=>a.tx-b.tx).forEach((o,i)=>{o.lx=W*.06+(i/10|0)/cols*W*.88;o.ly=H*(.975+(i%10)*.0016)});
+  const fr=f.ry/1.06;faceE={x:ox+f.cx*sc,y:oy+f.cy*sc,rx:f.rx*sc,ry:f.ry*sc};
+  const blockH=ph+gap+textH;box={sp,x:ox,y:oy,w:pw,h:blockH,ph,gx:W/2,gy:oy+blockH*.47,gr:.4*Math.min(pw,blockH),bx:faceE.x,by:oy+(f.cy+fr)*sc};
+}
+
+/* ---------- drawing one moment t of the 27 s loop ---------- */
+const dot=(x,y,r,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()};
+function drawDrones(t){
+  if(!box)return;const{gx,gy,gr,bx,by,ph}=box,rot=2*Math.PI*(S((t-1.5)/6.5)+S((t-19.6)/6.5)),cs=Math.cos(rot),sn=Math.sin(rot);
+  const br=1+.007*Math.sin(2*Math.PI*t/4.8),lift=-.003*ph*(br-1)/.007;
+  const R=Math.max(1.4,box.sp*.2);
+  let blink=0;for(const s of[1.2,5.1,5.45,9.6,13.4]){const u=(t%15.5-s)/.26;if(u>0&&u<1)blink=Math.sin(Math.PI*u)**.7}
+  if(t<8.3||t>19.3)blink=0;
+  for(const o of D){
+    const q=(a,b)=>S(((t-a)/(b-a)-o.d)/(1-o.d));
+    const[x3,y3,z3]=o.g,x=x3*cs+z3*sn,z=z3*cs-x3*sn,p=1.25/(1.6-z*.5),GX=gx+x*gr*p,GY=gy+y3*gr*p,ga=.35+.65*(z+1)/2;
+    let PX=bx+(o.tx-bx)*br,PY=by+(o.ty-by)*br+lift;const w=o.hw;
+    if(w){PX+=w*(3.4*Math.sin(1.1*t-o.ty*.011)+Math.sin(2.3*t+o.ty*.03))+w*o.side*1.1*Math.sin(.55*t-o.ty*.0055);PY+=w*.6*Math.sin(1.1*t-o.ty*.011+1.3)}
+    let X,Y,a,k;const mix=(x0,y0,a0,x1,y1,a1,k)=>{X=x0+(x1-x0)*k;Y=y0+(y1-y0)*k;a=a0+(a1-a0)*k};
+    if(t<1.2){X=o.lx;Y=o.ly;a=.5*S((t-o.d*2.5)/.5)}
+    else if(t<4.8)mix(o.lx,o.ly,.5,GX,GY,ga,q(1.2,4));
+    else if(t<19.3)mix(GX,GY,ga,PX,PY,o.fade,q(4.8,8.3));
+    else if(t<22.8)mix(PX,PY,o.fade,GX,GY,ga,q(19.3,22.8));
+    else{mix(GX,GY,ga,o.lx,o.ly,.5,q(22.8,26.2));a*=1-S(t-26)}
+    if(a<=0)continue;ctx.globalAlpha=a;const c=o.eye&&blink?o.c.map((v,j)=>v+(lid[j]-v)*blink):o.c;
+    dot(X,Y,R,`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`);
+    dot(X,Y,R*.58,`rgb(${c[0]*.3+178|0},${c[1]*.3+178|0},${c[2]*.3+178|0})`);
+  }
+  if(blink)for(const o of lids){ctx.globalAlpha=blink;const X=bx+(o.tx-bx)*br,Y=by+(o.ty-by)*br+lift;dot(X,Y,R,`rgb(${lid[0]|0},${lid[1]|0},${lid[2]|0})`)}
+  ctx.globalAlpha=1;
+}
+
+/* ---------- fireworks and sound ---------- */
+let rockets=[],sparks=[],flashes=[],next=1,clock=0,AC=null,out,noise,sound=store.droneSound==='1',live=false;
+function audio(){if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();out=AC.createGain();out.gain.value=.7;const c=AC.createDynamicsCompressor();c.threshold.value=-16;c.ratio.value=6;out.connect(c).connect(AC.destination);
+  noise=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const a=noise.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}AC.resume()}
+// one synthesized sound: a sine sweep, or filtered noise when type is given
+function tone(at,dur,f0,f1,vol,x,type){const g=AC.createGain(),pan=AC.createStereoPanner();pan.pan.value=clamp(x/W*2-1,-1,1);let s,fil;
+  if(type){s=AC.createBufferSource();s.buffer=noise;fil=AC.createBiquadFilter();fil.type=type;fil.frequency.setValueAtTime(f0,at);fil.frequency.exponentialRampToValueAtTime(f1,at+dur);s.connect(fil).connect(g)}
+  else{s=AC.createOscillator();s.frequency.setValueAtTime(f0,at);s.frequency.exponentialRampToValueAtTime(f1,at+dur);s.connect(g)}
+  g.gain.setValueAtTime(vol,at);g.gain.exponentialRampToValueAtTime(.001,at+dur);g.connect(pan).connect(out);s.start(at,type?Math.random():0);s.stop(at+dur)}
+function launch(){let x,y;for(let i=0;i<30;i++){x=W*R_(.04,.96);y=horizon*R_(.08,.8);const p=Math.min(W,H)*.1;if(!box||x<box.x-p||x>box.x+box.w+p||y<box.y-p||y>box.y+box.h+p)break}
+  const r={x0:x+R_(-30,30),x,y,t:0,T:R_(.9,1.5)};rockets.push(r);
+  if(sound&&AC&&Math.random()<.55){const n=AC.currentTime;tone(n,r.T,R_(700,1000),R_(1800,2700),.035,x);tone(n,r.T,2500,5000,.05,x,'bandpass')}}
+function burst(x,y,mute){const n=R_(110,190)|0,v=Math.min(W,H)*R_(.2,.32),ring=Math.random()<.3,gold=Math.random()<.18;
+  const H_=[[0,30],[45,55],[120,160],[190,210],[280,320],[330,350]][Math.random()*6|0],col=gold?'rgb(255,200,120)':`hsl(${R_(...H_)},100%,64%)`;
+  for(let i=0;i<n;i++){const a=R_(0,6.283),s=ring?v:v*Math.sqrt(Math.random());sparks.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,age:0,life:gold?R_(2.6,3.6):R_(1.3,2.2),drag:gold?1.6:1.1,col})}
+  flashes.push({x,y,age:0,col});
+  if(!mute&&sound&&AC){const far=1-y/horizon,at=AC.currentTime+.04+far*.18,k=1-far*.5;tone(at,.45,95,38,.5*k,x);tone(at,R_(1.2,2),1200,160,.35*k,x,'lowpass');tone(at,.12,3000,3000,.3*k,x,'highpass');
+    if(gold||Math.random()<.35)for(let i=R_(26,56)|0;i--;)tone(at+(gold?1.4:.8)+R_(0,1.1),R_(.012,.032),4000,4000,R_(.04,.12)*k,x,'highpass')}}
+function step(dt,mute){
+  for(const r of rockets){r.t+=dt;if(r.t>=r.T)burst(r.x,r.y,mute)}rockets=rockets.filter(r=>r.t<r.T);
+  const drag={1.1:Math.exp(-1.1*dt),1.6:Math.exp(-1.6*dt)};
+  for(const s of sparks){s.age+=dt;s.vx*=drag[s.drag];s.vy=s.vy*drag[s.drag]+H*.09*dt;s.x+=s.vx*dt;s.y+=s.vy*dt}
+  sparks=sparks.filter(s=>s.age<s.life);for(const f of flashes)f.age+=dt;flashes=flashes.filter(f=>f.age<.6)}
+function drawFire(t){
+  ctx.save();if(faceE&&t>4.8&&t<22.8){ctx.beginPath();ctx.rect(0,0,W,H);ctx.ellipse(faceE.x,faceE.y,faceE.rx*1.15,faceE.ry*1.15,0,0,7);ctx.clip('evenodd')}
+  ctx.globalCompositeOperation='lighter';ctx.lineCap='round';ctx.lineWidth=1.8;
+  for(const f of flashes){const r=.32*Math.min(W,H),g=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,r);g.addColorStop(0,f.col);g.addColorStop(1,'transparent');ctx.globalAlpha=.22*(1-f.age/.6);ctx.fillStyle=g;ctx.fillRect(f.x-r,f.y-r,2*r,2*r)}
+  const line=(a,b,c,d,col)=>{ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke()};ctx.globalAlpha=1;
+  for(const r of rockets){const at=u=>{const e=1-(1-clamp(u/r.T))**2;return[r.x0+(r.x-r.x0)*e,horizon+(r.y-horizon)*e]};line(...at(r.t-.07),...at(r.t),'rgba(255,220,180,.8)')}
+  for(const s of sparks){const k=s.age/s.life;ctx.globalAlpha=(1-k)**1.5*(k>.6?.6+.4*Math.sin(40*s.age):1);line(s.x-s.vx*.07,s.y-s.vy*.07,s.x,s.y,s.col)}
+  ctx.restore()}
+function render(t){ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);drawFire(t);drawDrones(t);ctx.drawImage(city,0,0,W,H)}
+
+/* ---------- scene, controls, start ---------- */
+function resize(){dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;horizon=H*.965;cv.width=W*dpr;cv.height=H*dpr;main.setTransform(dpr,0,0,dpr,0,0);
+  sky=main.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#010207');sky.addColorStop(1,'#0a0b1a');
+  city=canvas(W*dpr,H*dpr);const g=city.getContext('2d');g.scale(dpr,dpr);
+  const gl=g.createLinearGradient(0,H*.8,0,horizon);gl.addColorStop(0,'rgba(70,35,90,0)');gl.addColorStop(1,'rgba(90,45,80,.45)');g.fillStyle=gl;g.fillRect(0,H*.8,W,horizon-H*.8);
+  for(let x=0;x<W;){const bw=R_(18,73)*clamp(W/1100,.45,1),bh=H*(.03+Math.random()*Math.random()*(W>H?.1:.07)),y=horizon-bh;g.fillStyle='#030306';g.fillRect(x,y,bw+.5,bh);
+    if(Math.random()<.12)g.fillRect(x+bw/2,y-H*.025,2,H*.025);
+    for(let a=x+2;a<x+bw-3;a+=6)for(let b=y+3;b<horizon-4;b+=7)if(Math.random()<.06){g.fillStyle=`rgba(255,${R_(190,240)|0},120,${R_(.25,.6)})`;g.fillRect(a,b,2,2)}x+=bw}
+  g.fillStyle='#000';g.fillRect(0,horizon,W,H-horizon);build()}
+const restart=(t=0)=>{T0=performance.now()-t*1000};
+function load(src){const i=new Image();if(!src.startsWith('data:'))i.crossOrigin='anonymous';
+  i.onload=()=>{try{pic=analyse(i);$('welcome').hidden=true;build();restart()}catch(e){alert('This photo could not be read. Use the photo button instead.')}};
+  i.onerror=()=>{$('welcome').hidden=!!pic;alert('This image could not be opened. Try a JPG or PNG.')};i.src=src}
+function read(file){if(!file||!file.type.startsWith('image/'))return;if($('wname').value)setName($('wname').value);const r=new FileReader();r.onload=()=>load(r.result);r.readAsDataURL(file)}
+function setName(n){name=n.trim().toUpperCase().slice(0,24);try{store.droneName=name}catch(e){}build()}
+function save(){
+  const keep=[rockets,sparks,flashes];rockets=[];sparks=[];flashes=[];const s=sound;sound=false;
+  if(box)for(let i=0;i<6;i++){const a=i/6*6.283+.5;burst(clamp(box.gx+Math.cos(a)*(box.w/2+W*.08),W*.08,W*.92),clamp(box.y+box.ph/2+Math.sin(a)*box.ph*.55,H*.1,horizon*.8),true)}
+  for(let i=0;i<33;i++)step(1/60,true);render(14);
+  const l=document.createElement('a');l.download=(name||'my')+'-drone-show.png';l.href=cv.toDataURL('image/png');l.click();
+  [rockets,sparks,flashes]=keep;sound=s}
+const I={photo:'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',name:'M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z',replay:'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',save:'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
+ on:'M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z',
+ off:'M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z'};
+const icon=p=>`<svg viewBox="0 0 24 24"><path d="${p}"/></svg>`, btn={};
+const acts={photo:['Photo (U)','u',()=>$('file').click()],name:['Name (N)','n',()=>{const n=prompt('Name to write in drones (empty for none)',name);if(n!==null)setName(n)}],replay:['Replay (R)','r',()=>restart()],save:['Save picture (S)','s',save],
+  sound:['Sound (M)','m',()=>{sound=!(sound&&live);if(sound){audio();live=true}try{store.droneSound=sound?'1':'0'}catch(e){}btn.sound.innerHTML=icon(sound?I.on:I.off)}]};
+for(const k in acts){const b=btn[k]=document.createElement('button');b.title=acts[k][0];b.ariaLabel=acts[k][0];b.innerHTML=icon(k=='sound'?(sound?I.on:I.off):I[k]);b.onclick=acts[k][2];$('bar').append(b)}
+addEventListener('keydown',e=>{if(e.target.tagName=='INPUT'||e.ctrlKey||e.metaKey)return;for(const k in acts)if(e.key.toLowerCase()==acts[k][1])acts[k][2]()});
+let hide;const wake=()=>{$('bar').classList.remove('off');clearTimeout(hide);hide=setTimeout(()=>$('bar').classList.add('off'),2800)};
+addEventListener('pointermove',wake);addEventListener('pointerdown',e=>{wake();if(sound&&!live&&!e.target.closest('button')){audio();live=true}});
+cv.onclick=()=>{if(box)restart(4.8)};$('choose').onclick=()=>$('file').click();$('file').onchange=e=>{read(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();read(e.dataTransfer.files[0])});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(resize,150)});
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const t=Math.max(0,(now-T0)/1000)%27;clock+=dt;
+  if(clock>next){const hot=box&&t>6&&t<20;launch();if(hot&&Math.random()<.35)launch();next=clock+(hot?R_(.3,.8):R_(.9,2.2))}
+  step(dt);render(t);requestAnimationFrame(frame)}
+resize();wake();
+const first=qs.get('photo')||window.PHOTO_SRC;if(first)load(first);else $('welcome').hidden=false;
+requestAnimationFrame(frame);
+</script></body></html>
