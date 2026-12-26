@@ -1,27 +1,39 @@
-Mechatronics Projects Portfolio
+🚁 Drone Show Website
 
-Welcome to my Engineering Projects Portfolio!
+🌐 Live Demo
 
-About Me
+"Click Here to View My Drone Show Website" (https://aniket-mechatronics.github.io/Mechatronics-Projects/)
 
-I am a Mechatronics Engineering student interested in Automation, Robotics, Embedded Systems, and Industrial Technology.
+📌 About the Project
 
-Skills & Interests
+This project is an interactive Drone Show Website developed using web technologies. It demonstrates a creative digital simulation of drone show visuals and animations.
 
-- Mechatronics Engineering
-- Arduino & Embedded Systems
-- Robotics
-- PLC & HMI
-- Automation
+🛠️ Technologies Used
 
-Projects
+- HTML5
+- CSS3
+- JavaScript
+- Canvas Animation
 
-My engineering projects and practical learning work will be uploaded here.
+✨ Features
 
-Career Goal
+- Interactive Drone Show Simulation
+- Dynamic Visual Animations
+- Responsive Website Interface
+- Creative Visual Effects
 
-To develop innovative engineering solutions and build a career in Automation and Robotics.
+🎯 Project Objective
 
-Connect
+To explore web development, animation, and interactive technology through a creative engineering project.
 
-GitHub: Aniket-Mechatronics
+👨‍💻 Developer
+
+Mechatronics Engineering Student
+
+GitHub: "My Profile" (https://github.com/Aniket-Mechatronics)
+
+🚀 Future Improvements
+
+- More interactive drone formations
+- Advanced animation effects
+- Improved mobile responsiveness
